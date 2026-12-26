@@ -11,8 +11,8 @@ from pathlib import Path
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 from groq import Groq
 
 load_dotenv()
@@ -23,6 +23,7 @@ BAILEYS_URL = f"http://127.0.0.1:{BAILEYS_PORT}"
 SEND_INTERVAL_MIN = int(os.getenv("SEND_INTERVAL_MIN_SECONDS", "30"))
 SEND_INTERVAL_MAX = int(os.getenv("SEND_INTERVAL_MAX_SECONDS", "60"))
 HOSTINGER_API_URL = os.getenv("HOSTINGER_API_URL", "https://sukhdam.com/whatsapp-bot/api.php")
+DASHBOARD_PASSWORD = os.getenv("DASHBOARD_PASSWORD", "fonestand")
 DB_PATH = Path("sent_log.db")
 
 groq_client = Groq(api_key=GROQ_API_KEY) if GROQ_API_KEY else None
@@ -134,23 +135,25 @@ def generate_personalized_message(party_name: str, past_items: str, ready_stock:
             f"in our mobile stands & furniture range. Let us know if you'd like our latest wholesale catalogue & pricing."
         )
 
-    prompt = f"""You are a polite, high-conversion B2B sales assistant for Allways Creative Pvt Ltd.
-Write a short, warm, personalized WhatsApp message to a customer/vendor.
+    prompt = f"""You are a friendly, genuine team member at Allways Creative Pvt Ltd writing a personal WhatsApp message to a business contact.
+Write a warm, natural, human-sounding message—like a real person checking in, not an automated sales blast or a stiff template.
 
-Customer/Vendor Name: {party_name}
+Contact Name: {party_name}
 Previous items/notes from our records: {past_items or 'Mobile stands / general wholesale'}
 Our Ready Stock Highlights: {stock_summary}
 
-Rules:
-- Start with "Hello {party_name},"
-- If their previous items mention something specific (e.g. chair, stool, stand, card holder, etc.), naturally connect it to our ready stock.
-- Keep it concise (3-4 short lines), polite, and high-conversion with a clear call-to-action (e.g. reply for today's wholesale rate / dispatch).
-- No hashtags, no markdown, plain WhatsApp text only."""
+Guidelines:
+- Start with a warm, natural greeting. If {party_name} sounds like a business/company name (e.g., Traders, Electronics, Enterprises, Pvt Ltd, Store, Mart), address them as a team (e.g., "Hi {party_name} team, hope you're all doing well!"). If it's a person's name, greet them personally (e.g., "Hi {party_name} ji, hope you're doing well!").
+- Ease into the message naturally instead of jumping straight into a hard pitch.
+- If their previous items mention something specific (e.g. chair, stool, stand, card holder), casually bring it up and mention that fresh stock is ready along with the available quantity (e.g., pcs ready).
+- Naturally include the available quantity from Our Ready Stock Highlights when mentioning items.
+- Keep it conversational, light, and easy to reply to (3-4 short, natural lines)—ask if they'd like an update or if anything is needed this week rather than pushing for an immediate order.
+- Avoid robotic phrases, bullet points, hashtags, or markdown. Plain, natural WhatsApp text only."""
 
     resp = groq_client.chat.completions.create(
         model="llama-3.3-70b-versatile",
         messages=[{"role": "user", "content": prompt}],
-        temperature=0.7,
+        temperature=0.85,
         max_tokens=220,
     )
     return resp.choices[0].message.content.strip()
@@ -227,8 +230,27 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Allways Creative WhatsApp Campaign", lifespan=lifespan)
 
 
+def is_authenticated(request: Request) -> bool:
+    return request.cookies.get("dashboard_auth") == DASHBOARD_PASSWORD
+
+
+def require_auth(request: Request):
+    if not is_authenticated(request):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+
+@app.post("/login")
+async def login(password: str = Form(...)):
+    if password == DASHBOARD_PASSWORD:
+        resp = RedirectResponse(url="/", status_code=303)
+        resp.set_cookie(key="dashboard_auth", value=DASHBOARD_PASSWORD, httponly=True, samesite="lax")
+        return resp
+    return RedirectResponse(url="/?error=1", status_code=303)
+
+
 @app.get("/api/status")
-async def api_status():
+async def api_status(request: Request):
+    require_auth(request)
     async with httpx.AsyncClient(timeout=5.0) as client:
         try:
             wa = (await client.get(f"{BAILEYS_URL}/status")).json()
@@ -253,14 +275,16 @@ async def api_status():
 
 
 @app.post("/api/wa/connect")
-async def api_wa_connect():
+async def api_wa_connect(request: Request):
+    require_auth(request)
     async with httpx.AsyncClient(timeout=10.0) as client:
         r = await client.post(f"{BAILEYS_URL}/connect")
         return r.json()
 
 
 @app.post("/api/wa/logout")
-async def api_wa_logout():
+async def api_wa_logout(request: Request):
+    require_auth(request)
     campaign_state["running"] = False
     async with httpx.AsyncClient(timeout=10.0) as client:
         r = await client.post(f"{BAILEYS_URL}/logout")
@@ -268,7 +292,8 @@ async def api_wa_logout():
 
 
 @app.post("/api/campaign/start")
-async def api_campaign_start():
+async def api_campaign_start(request: Request):
+    require_auth(request)
     global campaign_task
     if campaign_state["running"]:
         return {"ok": True, "message": "Already running"}
@@ -281,13 +306,41 @@ async def api_campaign_start():
 
 
 @app.post("/api/campaign/stop")
-async def api_campaign_stop():
+async def api_campaign_stop(request: Request):
+    require_auth(request)
     campaign_state["running"] = False
     return {"ok": True}
 
 
 @app.get("/", response_class=HTMLResponse)
-async def index():
+async def index(request: Request, error: int = 0):
+    if not is_authenticated(request):
+        err_html = '<p style="color:#f87171;margin-top:0;">Incorrect password.</p>' if error else ""
+        return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — Allways Creative</title>
+  <style>
+    body {{ font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; display: flex; align-items: center; justify-content: center; min-height: 100vh; }}
+    .card {{ background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 28px; width: 100%; max-width: 340px; }}
+    h1 {{ font-size: 1.25rem; margin: 0 0 16px; color: #38bdf8; }}
+    input {{ width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #e2e8f0; margin-bottom: 14px; font-size: 1rem; }}
+    button {{ width: 100%; padding: 10px 16px; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; background: #0284c7; color: white; font-size: 1rem; }}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Dashboard Login</h1>
+    {err_html}
+    <form method="post" action="/login">
+      <input type="password" name="password" placeholder="Enter password" required autofocus />
+      <button type="submit">Unlock Dashboard</button>
+    </form>
+  </div>
+</body>
+</html>"""
     return """<!DOCTYPE html>
 <html lang="en">
 <head>

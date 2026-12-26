@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: allways-whatsapp-outreach
+    runtime: docker
+    plan: starter
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: SEND_INTERVAL_SECONDS
+        value: "60"

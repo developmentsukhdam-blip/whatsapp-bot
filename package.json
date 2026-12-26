@@ -1,0 +1,13 @@
+{
+  "name": "baileys-whatsapp-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node wa_bridge.js"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.9",
+    "pino": "^9.5.0",
+    "qrcode": "^1.5.4"
+  }
+}

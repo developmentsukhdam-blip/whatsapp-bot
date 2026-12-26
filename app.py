@@ -325,6 +325,46 @@ async def api_campaign_stop(request: Request):
     return {"ok": True}
 
 
+@app.post("/api/test-send")
+async def api_test_send(request: Request):
+    require_auth(request)
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        try:
+            wa = (await client.get(f"{BAILEYS_URL}/status")).json()
+        except Exception as exc:
+            return {"ok": False, "error": f"Baileys offline: {exc}"}
+
+        if wa.get("status") != "connected" or not wa.get("user", {}).get("id"):
+            return {"ok": False, "error": "WhatsApp not connected"}
+
+        self_phone = wa["user"]["id"].split(":")[0].split("@")[0]
+        ready_stock = []
+        hostinger_ok = False
+        try:
+            h_res = (await client.get(f"{HOSTINGER_API_URL}?action=stats")).json()
+            ready_stock = h_res.get("ready_stock", [])
+            hostinger_ok = True
+        except Exception:
+            pass
+
+        try:
+            msg = generate_personalized_message("Test Team", "Folding Mobile Stand", ready_stock)
+        except Exception as exc:
+            return {"ok": False, "hostinger_ok": hostinger_ok, "error": f"Groq error: {exc}"}
+
+        try:
+            res = await client.post(
+                f"{BAILEYS_URL}/send",
+                json={"phone": self_phone, "message": msg},
+            )
+            data = res.json()
+            if res.status_code == 200 and data.get("ok"):
+                return {"ok": True, "hostinger_ok": hostinger_ok, "groq_ok": True, "wa_ok": True, "phone": self_phone, "message": msg}
+            return {"ok": False, "hostinger_ok": hostinger_ok, "groq_ok": True, "wa_ok": False, "error": data.get("error", "Send failed")}
+        except Exception as exc:
+            return {"ok": False, "hostinger_ok": hostinger_ok, "groq_ok": True, "wa_ok": False, "error": f"Send error: {exc}"}
+
+
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request, error: int = 0):
     if not is_authenticated(request):
@@ -394,7 +434,9 @@ async def index(request: Request, error: int = 0):
         <p>State: <span id="camp-status" class="badge">stopped</span></p>
         <button class="btn btn-success" onclick="startCampaign()">Start</button>
         <button class="btn btn-danger" onclick="stopCampaign()">Stop</button>
+        <button class="btn btn-primary" onclick="testSend()">Test Send</button>
         <p id="camp-target" class="label" style="margin-top:10px;"></p>
+        <p id="test-result" style="color:#4ade80;font-size:0.85rem;"></p>
         <p id="camp-error" style="color:#f87171;font-size:0.85rem;"></p>
       </div>
       <div class="card">
@@ -416,6 +458,20 @@ async def index(request: Request, error: int = 0):
     async function logoutWA() { await fetch('/api/wa/logout', { method: 'POST' }); refresh(); }
     async function startCampaign() { await fetch('/api/campaign/start', { method: 'POST' }); refresh(); }
     async function stopCampaign() { await fetch('/api/campaign/stop', { method: 'POST' }); refresh(); }
+    async function testSend() {
+      const tr = document.getElementById('test-result');
+      const ce = document.getElementById('camp-error');
+      tr.textContent = 'Testing Groq + Hostinger + WhatsApp...';
+      ce.textContent = '';
+      const res = await fetch('/api/test-send', { method: 'POST' });
+      const data = await res.json();
+      if (data.ok) {
+        tr.textContent = `Test sent to ${data.phone}! (Hostinger: ${data.hostinger_ok ? 'OK' : 'Skipped'}, Groq: OK, WhatsApp: OK)`;
+      } else {
+        tr.textContent = '';
+        ce.textContent = `Test failed: ${data.error}`;
+      }
+    }
     async function refresh() {
       const res = await fetch('/api/status');
       const data = await res.json();

@@ -151,7 +151,7 @@ Guidelines:
 - Avoid robotic phrases, bullet points, hashtags, or markdown. Plain, natural WhatsApp text only."""
 
     resp = groq_client.chat.completions.create(
-        model="llama-3.3-70b-versatile",
+        model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
         messages=[{"role": "user", "content": prompt}],
         temperature=0.85,
         max_tokens=220,

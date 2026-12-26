@@ -1,6 +1,7 @@
 import asyncio
 import csv
 import os
+import random
 import sqlite3
 import xml.etree.ElementTree as ET
 import zipfile
@@ -19,7 +20,8 @@ load_dotenv()
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 BAILEYS_PORT = int(os.getenv("BAILEYS_PORT", "3001"))
 BAILEYS_URL = f"http://127.0.0.1:{BAILEYS_PORT}"
-SEND_INTERVAL = int(os.getenv("SEND_INTERVAL_SECONDS", "60"))
+SEND_INTERVAL_MIN = int(os.getenv("SEND_INTERVAL_MIN_SECONDS", "30"))
+SEND_INTERVAL_MAX = int(os.getenv("SEND_INTERVAL_MAX_SECONDS", "60"))
 HOSTINGER_API_URL = os.getenv("HOSTINGER_API_URL", "https://sukhdam.com/whatsapp-bot/api.php")
 DB_PATH = Path("sent_log.db")
 
@@ -204,8 +206,9 @@ async def campaign_loop() -> None:
             except Exception as exc:
                 campaign_state["last_error"] = str(exc)
 
-            # Wait 1 minute (SEND_INTERVAL) before next message
-            for _ in range(SEND_INTERVAL):
+            # Wait a random interval (30s to 60s by default) before next message
+            wait_seconds = random.randint(SEND_INTERVAL_MIN, SEND_INTERVAL_MAX)
+            for _ in range(wait_seconds):
                 if not campaign_state["running"]:
                     break
                 await asyncio.sleep(1)

@@ -3,7 +3,7 @@ FROM python:3.12-slim
 # Install Node.js 20 for Baileys WhatsApp bridge
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
     && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
-    && apt-get install -y --no-install-recommends nodejs \
+    && apt-get install -y --no-install-recommends nodejs git \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

@@ -36,6 +36,9 @@ async function startSocket() {
     printQRInTerminal: false,
     browser: Browsers.ubuntu("Chrome"),
     syncFullHistory: false,
+    markOnlineOnConnect: false,
+    generateHighQualityLinkPreview: false,
+    shouldIgnoreJid: (jid) => jid?.endsWith("@g.us") || jid === "status@broadcast",
   });
 
   sock.ev.on("creds.update", saveCreds);

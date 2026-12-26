@@ -212,7 +212,13 @@ async def campaign_loop() -> None:
                     campaign_state["last_sent_at"] = datetime.now().isoformat(timespec="seconds")
                     campaign_state["last_error"] = None
                 else:
-                    campaign_state["last_error"] = data.get("error", "Send failed")
+                    err_msg = data.get("error", "Send failed")
+                    campaign_state["last_error"] = err_msg
+                    if "bad-request" in err_msg.lower() or "not on whatsapp" in err_msg.lower():
+                        await client.post(
+                            f"{HOSTINGER_API_URL}?action=mark_sent",
+                            json={"phone": phone, "party_name": cust["name"], "message": f"[SKIPPED: {err_msg}]"},
+                        )
             except Exception as exc:
                 campaign_state["last_error"] = str(exc)
 

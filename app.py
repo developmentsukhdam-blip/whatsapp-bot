@@ -125,12 +125,14 @@ def load_finished_goods(path: Path = Path("finished_goods.csv")) -> list[dict]:
 
 
 def generate_personalized_message(party_name: str, past_items: str, ready_stock: list[dict]) -> str:
+    clean_name = party_name.lstrip("0 ,").strip()
     stock_summary = ", ".join(
         f"{item['name']} (Ready: {item['stock']} pcs)" for item in ready_stock[:12]
     )
     if not groq_client:
+        greeting = f"Hello {clean_name}," if clean_name else "Hello,"
         return (
-            f"Hello {party_name},\n\n"
+            f"{greeting}\n\n"
             f"Greetings from Allways Creative Pvt Ltd! We have fresh ready stock available "
             f"in our mobile stands & furniture range. Let us know if you'd like our latest wholesale catalogue & pricing."
         )
@@ -138,16 +140,20 @@ def generate_personalized_message(party_name: str, past_items: str, ready_stock:
     prompt = f"""You are a friendly, genuine team member at Allways Creative Pvt Ltd writing a personal WhatsApp message to a business contact.
 Write a warm, natural, human-sounding message—like a real person checking in, not an automated sales blast or a stiff template.
 
-Contact Name: {party_name}
+Contact Name: {clean_name or 'Unknown'}
 Previous items/notes from our records: {past_items or 'Mobile stands / general wholesale'}
 Our Ready Stock Highlights: {stock_summary}
 
 Guidelines:
-- Start with a warm, natural greeting. If {party_name} sounds like a business/company name (e.g., Traders, Electronics, Enterprises, Pvt Ltd, Store, Mart), address them as a team (e.g., "Hi {party_name} team, hope you're all doing well!"). If it's a person's name, greet them personally (e.g., "Hi {party_name} ji, hope you're doing well!").
+- Start with a warm, natural greeting.
+  - If Contact Name looks like a street address, floor/building/complex, or is "Unknown" (e.g. "1st Floor Samra Complex", "NEAR JHANDA CHOWK, HAZARIBAG"), DO NOT use it in the greeting—just say "Hi there, hope you're doing well!" or "Hello, hope business is going great!".
+  - If Contact Name is a business/company name (e.g., Traders, Electronics, Engineering Works, Enterprises, Pvt Ltd), use clean title-case and address them as a team (e.g., "Hi Excel Engineering Works team, hope you're all doing well!").
+  - If it's a person's name, greet them personally (e.g., "Hi Rajesh ji, hope you're doing well!").
 - Ease into the message naturally instead of jumping straight into a hard pitch.
 - If their previous items mention something specific (e.g. chair, stool, stand, card holder), casually bring it up and mention that fresh stock is ready along with the available quantity (e.g., pcs ready).
 - Naturally include the available quantity from Our Ready Stock Highlights when mentioning items.
 - Keep it conversational, light, and easy to reply to (3-4 short, natural lines)—ask if they'd like an update or if anything is needed this week rather than pushing for an immediate order.
+- Never use placeholders like [Your Name]. Sign off simply as "Allways Creative Pvt Ltd" if needed.
 - Avoid robotic phrases, bullet points, hashtags, or markdown. Plain, natural WhatsApp text only."""
 
     resp = groq_client.chat.completions.create(

@@ -6,7 +6,7 @@
     "start": "node wa_bridge.js"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "latest",
+    "baileys": "latest",
     "pino": "^9.5.0",
     "qrcode": "^1.5.4"
   }

@@ -9,7 +9,7 @@ const {
   DisconnectReason,
   fetchLatestBaileysVersion,
   Browsers,
-} = require("@whiskeysockets/baileys");
+} = require("baileys");
 
 const PORT = Number(process.env.BAILEYS_PORT || 3001);
 const AUTH_DIR = path.join(__dirname, "baileys_auth");

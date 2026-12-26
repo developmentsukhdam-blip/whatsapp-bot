@@ -8,6 +8,7 @@ const {
   useMultiFileAuthState,
   DisconnectReason,
   fetchLatestBaileysVersion,
+  Browsers,
 } = require("@whiskeysockets/baileys");
 
 const PORT = Number(process.env.BAILEYS_PORT || 3001);
@@ -33,7 +34,8 @@ async function startSocket() {
     auth: state,
     logger: pino({ level: "silent" }),
     printQRInTerminal: false,
-    browser: ["Allways Creative", "Chrome", "1.0.0"],
+    browser: Browsers.ubuntu("Chrome"),
+    syncFullHistory: false,
   });
 
   sock.ev.on("creds.update", saveCreds);
@@ -116,8 +118,12 @@ const server = http.createServer(async (req, res) => {
       }
       const digits = String(phone).replace(/\D/g, "");
       const jid = (digits.length === 10 ? `91${digits}` : digits) + "@s.whatsapp.net";
-      await sock.sendMessage(jid, { text: message });
-      return sendJson(res, 200, { ok: true, jid });
+      const [waCheck] = await sock.onWhatsApp(jid);
+      if (!waCheck?.exists) {
+        return sendJson(res, 400, { ok: false, error: "not on WhatsApp" });
+      }
+      await sock.sendMessage(waCheck.jid, { text: message });
+      return sendJson(res, 200, { ok: true, jid: waCheck.jid });
     }
 
     if (req.method === "POST" && req.url === "/logout") {

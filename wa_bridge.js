@@ -53,9 +53,11 @@ async function startSocket() {
       console.log("WhatsApp connected:", connectedUser?.id);
       if (connectedUser?.id) {
         const selfJid = connectedUser.id.replace(/:\d+@/, "@");
-        sock.sendMessage(selfJid, { text: "Everything is working! WhatsApp bot is connected." }).catch((err) => {
-          console.error("Failed to send self-check message:", err?.message || err);
-        });
+        setTimeout(() => {
+          sock.sendMessage(selfJid, { text: "Everything is working! WhatsApp bot is connected." }).catch((err) => {
+            console.error("Failed to send self-check message:", err?.message || err);
+          });
+        }, 3000);
       }
     } else if (connection === "close") {
       const code = lastDisconnect?.error?.output?.statusCode;

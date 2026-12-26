@@ -154,9 +154,16 @@ Guidelines:
         model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
         messages=[{"role": "user", "content": prompt}],
         temperature=0.85,
-        max_tokens=220,
+        max_tokens=1024,
     )
-    return resp.choices[0].message.content.strip()
+    content = (resp.choices[0].message.content or "").strip()
+    if not content:
+        return (
+            f"Hello {party_name},\n\n"
+            f"Greetings from Allways Creative Pvt Ltd! We have fresh ready stock available "
+            f"in our mobile stands & furniture range. Let us know if you'd like our latest wholesale catalogue & pricing."
+        )
+    return content
 
 
 async def campaign_loop() -> None:
